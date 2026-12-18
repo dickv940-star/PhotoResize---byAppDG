@@ -63,7 +63,7 @@
       if(st.mode.includes("n")){const bottom=st.crop.y+st.crop.h;c.y=clamp(st.crop.y+dy,0,bottom-min);c.h=bottom-c.y}
       if(st.mode.includes("s"))c.h=clamp(st.crop.h+dy,min,state.image.naturalHeight-st.crop.y);
     }
-    state.crop=c;$("lockRatio").dataset.ratio=c.w/c.h;drawCrop();
+    state.crop=c;drawCrop();
   });
   function endPointer(e){if(state.pointer){state.pointer=null;try{canvas.releasePointerCapture(e.pointerId)}catch(_){}}}
   canvas.addEventListener("pointerup",endPointer);canvas.addEventListener("pointercancel",endPointer);
@@ -80,7 +80,6 @@
       const ratio=img.naturalWidth/img.naturalHeight;
       if(state.unit==="px"){$("widthInput").value=img.naturalWidth;$("heightInput").value=img.naturalHeight}
       else{$("widthInput").value=(img.naturalWidth*25.4/Number($("dpiInput").value)/(state.unit==="cm"?10:1)).toFixed(2);$("heightInput").value=(img.naturalHeight*25.4/Number($("dpiInput").value)/(state.unit==="cm"?10:1)).toFixed(2)}
-      $("lockRatio").dataset.ratio=ratio;
       fitCanvas();setStatus("Foto siap. Atur area crop dan spesifikasi output.");
       $("resultEmpty").hidden=false;$("resultView").hidden=true;$("downloadBtn").disabled=true;
     };
@@ -94,22 +93,12 @@
   ["dragenter","dragover"].forEach(n=>$("dropZone").addEventListener(n,e=>{e.preventDefault();$("dropZone").classList.add("drag")}));
   ["dragleave","drop"].forEach(n=>$("dropZone").addEventListener(n,e=>{e.preventDefault();$("dropZone").classList.remove("drag")}));
   $("dropZone").addEventListener("drop",e=>setImage(e.dataTransfer.files[0]));
-  $("resetCrop").addEventListener("click",()=>{if(!state.image)return;state.crop={x:0,y:0,w:state.image.naturalWidth,h:state.image.naturalHeight};$("lockRatio").dataset.ratio=state.image.naturalWidth/state.image.naturalHeight;drawCrop()});
+  $("resetCrop").addEventListener("click",()=>{if(!state.image)return;state.crop={x:0,y:0,w:state.image.naturalWidth,h:state.image.naturalHeight};drawCrop()});
   $("unitGroup").addEventListener("click",e=>{
     const b=e.target.closest("button[data-unit]");if(!b)return;state.unit=b.dataset.unit;
     $("unitGroup").querySelectorAll("button").forEach(x=>x.classList.toggle("active",x===b));
     $("unitLabel").textContent=state.unit;$("unitLabel2").textContent=state.unit;
     if(state.image){const dpi=Number($("dpiInput").value),c=sourceCrop(),v=state.unit==="px"?1:state.unit==="cm"?2.54/dpi:25.4/dpi;$("widthInput").value=fmt(c.w*v);$("heightInput").value=fmt(c.h*v)}
-  });
-  $("widthInput").addEventListener("change",()=>{
-    if(!$("lockRatio").checked||!state.image)return;
-    const w=Number($("widthInput").value),h=Number($("heightInput").value),r=Number($("lockRatio").dataset.ratio)||state.image.naturalWidth/state.image.naturalHeight;
-    if(w>0)$("heightInput").value=fmt(w/r);
-  });
-  $("heightInput").addEventListener("change",()=>{
-    if(!$("lockRatio").checked||!state.image)return;
-    const w=Number($("widthInput").value),h=Number($("heightInput").value),r=Number($("lockRatio").dataset.ratio)||state.image.naturalWidth/state.image.naturalHeight;
-    if(h>0)$("widthInput").value=fmt(h*r);
   });
   $("dpiInput").addEventListener("change",()=>{if(state.image&&state.unit!=="px"){$("unitGroup").querySelector('[data-unit="'+state.unit+'"]').click()}});
   $("qualityInput").addEventListener("input",()=>{$("qualityValue").textContent=$("qualityInput").value+"%"});
@@ -149,6 +138,37 @@
     }
     return blob;
   }
+  async function padJpegToTarget(blob,targetBytes){
+    if(!targetBytes||blob.size>=targetBytes)return {blob,padded:false};
+    const source=new Uint8Array(await blob.arrayBuffer());
+    if(source[0]!==255||source[1]!==216)return {blob,padded:false};
+    let pos=2,insertAt=-1;
+    while(pos+4<=source.length){
+      if(source[pos]!==255)break;
+      while(pos<source.length&&source[pos]===255)pos++;
+      const marker=source[pos++];
+      if(marker===218){insertAt=pos-2;break}
+      if(marker===217)break;
+      if(pos+2>source.length)break;
+      const length=(source[pos]<<8)|source[pos+1];
+      if(length<2||pos+length>source.length)break;
+      pos+=length;
+    }
+    if(insertAt<0)return {blob,padded:false};
+    let remaining=targetBytes-source.length;
+    const segments=[];
+    while(remaining>=4){
+      const total=Math.min(remaining,65537);
+      const payloadLength=total-4;
+      const segment=new Uint8Array(total);
+      segment[0]=255;segment[1]=254;segment[2]=((payloadLength+2)>>8)&255;segment[3]=(payloadLength+2)&255;
+      segment.fill(32,4);
+      segments.push(segment);
+      remaining-=total;
+    }
+    if(remaining!==0)return {blob,padded:false};
+    return {blob:new Blob([source.slice(0,insertAt),...segments,source.slice(insertAt)],{type:"image/jpeg"}),padded:true};
+  }
   async function encodeJpeg(canvas,targetBytes,quality){
     let blob=await toBlob(canvas,"image/jpeg",quality);
     if(!targetBytes||blob.size<=targetBytes)return {blob,quality};
@@ -167,8 +187,11 @@
       const out=makeCanvas(d.width,d.height);
       let blob,extra="";
       if(format==="image/jpeg"){
-        const enc=await encodeJpeg(out,targetBytes,Number($("qualityInput").value)/100);blob=await embedDpi(enc.blob,"image/jpeg",d.dpi);
+        const enc=await encodeJpeg(out,targetBytes,Number($("qualityInput").value)/100);
+        const padded=await padJpegToTarget(enc.blob,targetBytes);
+        blob=await embedDpi(padded.blob,"image/jpeg",d.dpi);
         extra=" · kualitas "+Math.round(enc.quality*100)+"%";
+        if(padded.padded)extra+=" · ukuran file disesuaikan ke target tanpa menurunkan kualitas gambar";
         if(enc.over)extra+=" · target tidak tercapai tanpa menurunkan kualitas lebih jauh";
       }else if(format==="image/png"){
         blob=await embedDpi(await toBlob(out,"image/png"),"image/png",d.dpi);
