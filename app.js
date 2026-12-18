@@ -87,7 +87,8 @@
     img.onerror=()=>setStatus("Foto tidak dapat dibuka.",true);
     img.src=url;state.sourceUrl=url;
   }
-  $("browseBtn").addEventListener("click",()=>$("fileInput").click());\n  $("replaceBtn").addEventListener("click",()=>$("fileInput").click());
+  $("browseBtn").addEventListener("click",()=>$("fileInput").click());
+  $("replaceBtn").addEventListener("click",()=>$("fileInput").click());
   $("dropZone").addEventListener("click",e=>{if(e.target.id!=="browseBtn")$("fileInput").click()});
   $("fileInput").addEventListener("change",e=>setImage(e.target.files[0]));
   ["dragenter","dragover"].forEach(n=>$("dropZone").addEventListener(n,e=>{e.preventDefault();$("dropZone").classList.add("drag")}));
