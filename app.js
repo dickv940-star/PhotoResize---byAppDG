@@ -121,6 +121,33 @@
     const cr=sourceCrop();c.drawImage(state.image,cr.x,cr.y,cr.w,cr.h,0,0,width,height);return out;
   }
   function toBlob(canvas,type,quality){return new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error("Browser gagal membuat file output.")),type,quality))}
+  function crc32(data){let crc=-1;for(let i=0;i<data.length;i++){crc^=data[i];for(let j=0;j<8;j++)crc=(crc>>>1)^((crc&1)?0xedb88320:0)}return (crc^-1)>>>0}
+  function u32(n){return [(n>>>24)&255,(n>>>16)&255,(n>>>8)&255,n&255]}
+  async function embedDpi(blob,type,dpi){
+    const ppm=Math.round(dpi/0.0254),buf=new Uint8Array(await blob.arrayBuffer());
+    if(type==="image/png"){
+      const sig=[137,80,78,71,13,10,26,10];if(!sig.every((v,i)=>buf[i]===v))return blob;
+      const chunkType=[112,72,89,115],payload=new Uint8Array([...u32(ppm),...u32(ppm),1]),crc=crc32(new Uint8Array([...chunkType,...payload]));
+      const chunk=new Uint8Array([0,0,0,9,...chunkType,...payload,...u32(crc)]);
+      return new Blob([buf.slice(0,33),chunk,buf.slice(33)],{type});
+    }
+    if(type==="image/jpeg"&&buf[0]===255&&buf[1]===216){
+      let pos=2,insertAt=2,found=false;
+      while(pos+4<buf.length&&buf[pos]===255){
+        const marker=buf[pos+1],len=(buf[pos+2]<<8)|buf[pos+3];if(marker===218||marker===217)break;
+        if(marker===224&&len>=16&&String.fromCharCode(...buf.slice(pos+4,pos+9))==="JFIF\\0"){
+          const d=clamp(Math.round(dpi),1,65535);buf[pos+11]=1;buf[pos+12]=(d>>8)&255;buf[pos+13]=d&255;buf[pos+14]=(d>>8)&255;buf[pos+15]=d&255;found=true;break;
+        }
+        pos+=2+len;insertAt=pos;
+      }
+      if(!found){
+        const d=clamp(Math.round(dpi),1,65535),seg=new Uint8Array([255,224,0,16,74,70,73,70,0,1,1,1,(d>>8)&255,d&255,(d>>8)&255,d&255,0,0,0,0]);
+        return new Blob([buf.slice(0,2),seg,buf.slice(2)],{type});
+      }
+      return new Blob([buf],{type});
+    }
+    return blob;
+  }
   async function encodeJpeg(canvas,targetBytes,quality){
     let blob=await toBlob(canvas,"image/jpeg",quality);
     if(!targetBytes||blob.size<=targetBytes)return {blob,quality};
@@ -139,11 +166,11 @@
       const out=makeCanvas(d.width,d.height);
       let blob,extra="";
       if(format==="image/jpeg"){
-        const enc=await encodeJpeg(out,targetBytes,Number($("qualityInput").value)/100);blob=enc.blob;
+        const enc=await encodeJpeg(out,targetBytes,Number($("qualityInput").value)/100);blob=await embedDpi(enc.blob,"image/jpeg",d.dpi);
         extra=" · kualitas "+Math.round(enc.quality*100)+"%";
         if(enc.over)extra+=" · target tidak tercapai tanpa menurunkan kualitas lebih jauh";
       }else if(format==="image/png"){
-        blob=await toBlob(out,"image/png");
+        blob=await embedDpi(await toBlob(out,"image/png"),"image/png",d.dpi);
         if(targetBytes&&blob.size>targetBytes)extra=" · PNG tidak dikompres lossy; target ukuran tidak dapat dipaksakan";
       }else{
         if(!window.jspdf?.jsPDF)throw Error("Modul PDF belum termuat. Periksa koneksi internet lalu coba lagi.");
