@@ -113,6 +113,26 @@
   function toBlob(canvas,type,quality){return new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error("Browser gagal membuat file output.")),type,quality))}
   function crc32(data){let crc=-1;for(let i=0;i<data.length;i++){crc^=data[i];for(let j=0;j<8;j++)crc=(crc>>>1)^((crc&1)?0xedb88320:0)}return (crc^-1)>>>0}
   function u32(n){return [(n>>>24)&255,(n>>>16)&255,(n>>>8)&255,n&255]}
+  function updateExifResolution(buf,pos,len,dpi){
+    const start=pos+4,end=pos+2+len;
+    if(len<14||String.fromCharCode(...buf.slice(start,start+6))!=="Exif\0\0")return;
+    const t=start+6,le=buf[t]===73&&buf[t+1]===73;
+    if(!le&&!(buf[t]===77&&buf[t+1]===77))return;
+    const u16=o=>le?(buf[o]|buf[o+1]<<8):(buf[o]<<8|buf[o+1]);
+    const u32=o=>le?(buf[o]|buf[o+1]<<8|buf[o+2]<<16|buf[o+3]<<24)>>>0:((buf[o]<<24)|(buf[o+1]<<16)|(buf[o+2]<<8)|buf[o+3])>>>0;
+    const w16=(o,v)=>{if(le){buf[o]=v&255;buf[o+1]=v>>8}else{buf[o]=v>>8;buf[o+1]=v&255}};
+    const w32=(o,v)=>{if(le){buf[o]=v&255;buf[o+1]=(v>>>8)&255;buf[o+2]=(v>>>16)&255;buf[o+3]=(v>>>24)&255}else{buf[o]=(v>>>24)&255;buf[o+1]=(v>>>16)&255;buf[o+2]=(v>>>8)&255;buf[o+3]=v&255}};
+    const ifd=t+u32(t+4);
+    if(ifd+2>end)return;
+    const count=u16(ifd),d=clamp(Math.round(dpi),1,65535);
+    for(let i=0;i<count;i++){
+      const e=ifd+2+i*12;if(e+12>end)break;
+      const tag=u16(e),type=u16(e+2),n=u32(e+4);
+      if((tag===0x011a||tag===0x011b)&&type===5&&n>=1){
+        const off=t+u32(e+8);if(off+8<=end){w32(off,d);w32(off+4,1)}
+      }else if(tag===0x0128&&type===3){w16(e+8,2)}
+    }
+  }
   async function embedDpi(blob,type,dpi){
     const ppm=Math.round(dpi/0.0254),buf=new Uint8Array(await blob.arrayBuffer());
     if(type==="image/png"){
@@ -122,15 +142,19 @@
       return new Blob([buf.slice(0,33),chunk,buf.slice(33)],{type});
     }
     if(type==="image/jpeg"&&buf[0]===255&&buf[1]===216){
-      let pos=2,insertAt=2,found=false;
+      let pos=2,insertAt=2,foundJfif=false;
       while(pos+4<buf.length&&buf[pos]===255){
-        const marker=buf[pos+1],len=(buf[pos+2]<<8)|buf[pos+3];if(marker===218||marker===217)break;
-        if(marker===224&&len>=16&&String.fromCharCode(...buf.slice(pos+4,pos+9))==="JFIF\\0"){
-          const d=clamp(Math.round(dpi),1,65535);buf[pos+11]=1;buf[pos+12]=(d>>8)&255;buf[pos+13]=d&255;buf[pos+14]=(d>>8)&255;buf[pos+15]=d&255;found=true;break;
-        }
+        const marker=buf[pos+1],len=(buf[pos+2]<<8)|buf[pos+3];
+        if(marker===218||marker===217)break;
+        if(marker===224&&len>=16&&String.fromCharCode(...buf.slice(pos+4,pos+9))==="JFIF\0"){
+          const d=clamp(Math.round(dpi),1,65535);
+          buf[pos+11]=1;buf[pos+12]=(d>>8)&255;buf[pos+13]=d&255;buf[pos+14]=(d>>8)&255;buf[pos+15]=d&255;
+          foundJfif=true;
+        }else if(marker===225){updateExifResolution(buf,pos,len,dpi)}
+        if(len<2||pos+2+len>buf.length)break;
         pos+=2+len;insertAt=pos;
       }
-      if(!found){
+      if(!foundJfif){
         const d=clamp(Math.round(dpi),1,65535),seg=new Uint8Array([255,224,0,16,74,70,73,70,0,1,1,1,(d>>8)&255,d&255,(d>>8)&255,d&255,0,0]);
         return new Blob([buf.slice(0,2),seg,buf.slice(2)],{type});
       }
