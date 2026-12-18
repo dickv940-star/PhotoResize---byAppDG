@@ -1,0 +1,28 @@
+name: PhotoResize quality checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check JavaScript syntax
+        run: node --check app.js
+      - name: Verify required interface elements
+        run: |
+          grep -q 'id="cropCanvas"' index.html
+          grep -q 'id="widthInput"' index.html
+          grep -q 'id="heightInput"' index.html
+          grep -q 'id="dpiInput"' index.html
+          grep -q 'id="targetSize"' index.html
+          grep -q 'application/pdf' index.html
+          grep -q 'embedDpi' app.js
+          grep -q 'pointerdown' app.js
