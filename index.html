@@ -69,7 +69,6 @@
             <div class="field-group"><label for="widthInput">Lebar</label><div class="input-unit"><input id="widthInput" type="number" min="1" step="any" value="600"><span id="unitLabel">px</span></div></div>
             <div class="field-group"><label for="heightInput">Tinggi</label><div class="input-unit"><input id="heightInput" type="number" min="1" step="any" value="800"><span id="unitLabel2">px</span></div></div>
           </div>
-          <label class="check-row"><input type="checkbox" id="lockRatio" checked><span>Kunci rasio dimensi</span><small>↗</small></label>
           <div class="field-group">
             <label for="dpiInput">Resolusi cetak (DPI)</label>
             <div class="input-unit"><input id="dpiInput" type="number" min="1" max="2400" value="300"><span>DPI</span></div>
@@ -82,7 +81,7 @@
               <div class="input-unit"><input id="targetSize" type="number" min="1" step="any" placeholder="Contoh: 200"><span id="sizeUnitLabel">KB</span></div>
               <select id="sizeUnit" aria-label="Satuan target ukuran"><option value="KB">KB</option><option value="MB">MB</option></select>
             </div>
-            <small class="hint">Aplikasi akan mencoba mendekati target melalui kualitas JPG. Target tidak dapat dijamin jika batas kualitas sudah tercapai.</small>
+            <small class="hint">Untuk JPG, aplikasi menjaga kualitas gambar dan menyesuaikan ukuran file ke target jika memungkinkan. PNG/PDF tidak memakai penyesuaian target KB/MB.</small>
           </div>
           <div class="field-group">
             <label for="formatSelect">Format file</label>
