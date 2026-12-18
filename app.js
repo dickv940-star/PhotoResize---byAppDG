@@ -141,7 +141,7 @@
         pos+=2+len;insertAt=pos;
       }
       if(!found){
-        const d=clamp(Math.round(dpi),1,65535),seg=new Uint8Array([255,224,0,16,74,70,73,70,0,1,1,1,(d>>8)&255,d&255,(d>>8)&255,d&255,0,0,0,0]);
+        const d=clamp(Math.round(dpi),1,65535),seg=new Uint8Array([255,224,0,16,74,70,73,70,0,1,1,1,(d>>8)&255,d&255,(d>>8)&255,d&255,0,0]);
         return new Blob([buf.slice(0,2),seg,buf.slice(2)],{type});
       }
       return new Blob([buf],{type});
