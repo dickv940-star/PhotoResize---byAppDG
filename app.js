@@ -63,7 +63,7 @@
       if(st.mode.includes("n")){const bottom=st.crop.y+st.crop.h;c.y=clamp(st.crop.y+dy,0,bottom-min);c.h=bottom-c.y}
       if(st.mode.includes("s"))c.h=clamp(st.crop.h+dy,min,state.image.naturalHeight-st.crop.y);
     }
-    state.crop=c;drawCrop();
+    state.crop=c;$("lockRatio").dataset.ratio=c.w/c.h;drawCrop();
   });
   function endPointer(e){if(state.pointer){state.pointer=null;try{canvas.releasePointerCapture(e.pointerId)}catch(_){}}}
   canvas.addEventListener("pointerup",endPointer);canvas.addEventListener("pointercancel",endPointer);
@@ -74,7 +74,7 @@
     const url=URL.createObjectURL(file),img=new Image();
     img.onload=()=>{
       state.image=img;state.file=file;state.crop={x:0,y:0,w:img.naturalWidth,h:img.naturalHeight};
-      $("dropZone").hidden=true;$("canvasWrap").hidden=false;$("fileMeta").hidden=false;$("resetCrop").disabled=false;$("generateBtn").disabled=false;
+      $("dropZone").hidden=true;$("canvasWrap").hidden=false;$("replaceBtn").hidden=false;$("fileMeta").hidden=false;$("resetCrop").disabled=false;$("generateBtn").disabled=false;
       $("fileMeta").innerHTML="";
       [file.name,fmt(img.naturalWidth)+" × "+fmt(img.naturalHeight)+" px",bytes(file.size)].forEach(t=>{const s=document.createElement("span");s.textContent=t;$("fileMeta").append(s)});
       const ratio=img.naturalWidth/img.naturalHeight;
@@ -87,13 +87,13 @@
     img.onerror=()=>setStatus("Foto tidak dapat dibuka.",true);
     img.src=url;state.sourceUrl=url;
   }
-  $("browseBtn").addEventListener("click",()=>$("fileInput").click());
+  $("browseBtn").addEventListener("click",()=>$("fileInput").click());\n  $("replaceBtn").addEventListener("click",()=>$("fileInput").click());
   $("dropZone").addEventListener("click",e=>{if(e.target.id!=="browseBtn")$("fileInput").click()});
   $("fileInput").addEventListener("change",e=>setImage(e.target.files[0]));
   ["dragenter","dragover"].forEach(n=>$("dropZone").addEventListener(n,e=>{e.preventDefault();$("dropZone").classList.add("drag")}));
   ["dragleave","drop"].forEach(n=>$("dropZone").addEventListener(n,e=>{e.preventDefault();$("dropZone").classList.remove("drag")}));
   $("dropZone").addEventListener("drop",e=>setImage(e.dataTransfer.files[0]));
-  $("resetCrop").addEventListener("click",()=>{if(!state.image)return;state.crop={x:0,y:0,w:state.image.naturalWidth,h:state.image.naturalHeight};drawCrop()});
+  $("resetCrop").addEventListener("click",()=>{if(!state.image)return;state.crop={x:0,y:0,w:state.image.naturalWidth,h:state.image.naturalHeight};$("lockRatio").dataset.ratio=state.image.naturalWidth/state.image.naturalHeight;drawCrop()});
   $("unitGroup").addEventListener("click",e=>{
     const b=e.target.closest("button[data-unit]");if(!b)return;state.unit=b.dataset.unit;
     $("unitGroup").querySelectorAll("button").forEach(x=>x.classList.toggle("active",x===b));
