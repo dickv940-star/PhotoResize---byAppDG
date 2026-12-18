@@ -184,25 +184,46 @@
       $("generateBtn").disabled=true;$("downloadBtn").disabled=true;setStatus("Sedang membuat foto…");
       const d=dimsInPx(),format=$("formatSelect").value,target=Number($("targetSize").value),unit=$("sizeUnit").value;
       const targetBytes=target>0?target*(unit==="MB"?1048576:1024):null;
+      const cr=sourceCrop();
+      const fullCrop=Math.abs(cr.x)<0.01&&Math.abs(cr.y)<0.01&&Math.abs(cr.w-state.image.naturalWidth)<0.01&&Math.abs(cr.h-state.image.naturalHeight)<0.01;
+      const samePixels=d.width===state.image.naturalWidth&&d.height===state.image.naturalHeight&&fullCrop;
       const out=makeCanvas(d.width,d.height);
       let blob,extra="";
       if(format==="image/jpeg"){
-        const enc=await encodeJpeg(out,targetBytes,Number($("qualityInput").value)/100);
-        const padded=await padJpegToTarget(enc.blob,targetBytes);
-        blob=await embedDpi(padded.blob,"image/jpeg",d.dpi);
-        extra=" · kualitas "+Math.round(enc.quality*100)+"%";
-        if(padded.padded)extra+=" · ukuran file disesuaikan ke target tanpa menurunkan kualitas gambar";
-        if(enc.over)extra+=" · target tidak tercapai tanpa menurunkan kualitas lebih jauh";
+        if(samePixels&&state.file.type==="image/jpeg"){
+          blob=state.file;
+          extra=" · data gambar asli dipertahankan tanpa encode ulang";
+          if(targetBytes&&blob.size>targetBytes)extra+=" · target KB tidak diterapkan agar foto asli tidak dikompres";
+          else if(targetBytes&&blob.size<targetBytes){
+            const padded=await padJpegToTarget(blob,targetBytes);
+            if(padded.padded){blob=padded.blob;extra+=" · ukuran file disesuaikan tanpa mengubah data gambar"}
+          }
+        }else{
+          const enc=await encodeJpeg(out,targetBytes,Number($("qualityInput").value)/100);
+          const padded=await padJpegToTarget(enc.blob,targetBytes);
+          blob=padded.blob;
+          extra=" · kualitas "+Math.round(enc.quality*100)+"%";
+          if(padded.padded)extra+=" · ukuran file disesuaikan ke target tanpa menurunkan kualitas gambar";
+          if(enc.over)extra+=" · target tidak tercapai tanpa menurunkan kualitas lebih jauh";
+        }
+        blob=await embedDpi(blob,"image/jpeg",d.dpi);
       }else if(format==="image/png"){
-        blob=await embedDpi(await toBlob(out,"image/png"),"image/png",d.dpi);
-        if(targetBytes&&blob.size>targetBytes)extra=" · PNG tidak dikompres lossy; target ukuran tidak dapat dipaksakan";
+        if(samePixels&&state.file.type==="image/png"){
+          blob=state.file;
+          extra=" · data gambar PNG asli dipertahankan tanpa encode ulang";
+        }else{
+          blob=await toBlob(out,"image/png");
+          extra=" · PNG diekspor lossless";
+        }
+        blob=await embedDpi(blob,"image/png",d.dpi);
+        if(targetBytes&&blob.size>targetBytes)extra+=" · target ukuran tidak dapat dipaksakan tanpa mengubah format/kualitas";
       }else{
         if(!window.jspdf?.jsPDF)throw Error("Modul PDF belum termuat. Periksa koneksi internet lalu coba lagi.");
-        const jpg=await toBlob(out,"image/jpeg",.96),data=await blobToDataURL(jpg);
+        const png=await toBlob(out,"image/png"),data=await blobToDataURL(png);
         const mmW=d.width/d.dpi*25.4,mmH=d.height/d.dpi*25.4;
         const pdf=new window.jspdf.jsPDF({orientation:mmW>=mmH?"landscape":"portrait",unit:"mm",format:[mmW,mmH],compress:true});
-        pdf.addImage(data,"JPEG",0,0,mmW,mmH,undefined,"FAST");
-        blob=pdf.output("blob");extra=" · halaman PDF "+fmt(mmW)+" × "+fmt(mmH)+" mm";
+        pdf.addImage(data,"PNG",0,0,mmW,mmH,undefined,"NONE");
+        blob=pdf.output("blob");extra=" · halaman PDF "+fmt(mmW)+" × "+fmt(mmH)+" mm · gambar dimasukkan tanpa kompresi JPEG tambahan";
       }
       state.resultBlob=blob;
       const ext=format==="image/png"?"png":format==="application/pdf"?"pdf":$("formatSelect").selectedOptions[0].text.toLowerCase();
