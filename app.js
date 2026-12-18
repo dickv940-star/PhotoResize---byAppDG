@@ -74,7 +74,7 @@
     const url=URL.createObjectURL(file),img=new Image();
     img.onload=()=>{
       state.image=img;state.file=file;state.crop={x:0,y:0,w:img.naturalWidth,h:img.naturalHeight};
-      $("uploadZone").hidden=true;$("canvasWrap").hidden=false;$("fileMeta").hidden=false;$("resetCrop").disabled=false;$("generateBtn").disabled=false;
+      $("dropZone").hidden=true;$("canvasWrap").hidden=false;$("fileMeta").hidden=false;$("resetCrop").disabled=false;$("generateBtn").disabled=false;
       $("fileMeta").innerHTML="";
       [file.name,fmt(img.naturalWidth)+" × "+fmt(img.naturalHeight)+" px",bytes(file.size)].forEach(t=>{const s=document.createElement("span");s.textContent=t;$("fileMeta").append(s)});
       const ratio=img.naturalWidth/img.naturalHeight;
